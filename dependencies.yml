@@ -22,7 +22,7 @@ manifest:
       revision: main
     - name: zephyr
       remote: upstream
-      revision: main
+      revision: v4.5.0
       path: zephyr
       import:
         # By using name-allowlist we can clone only the modules that are

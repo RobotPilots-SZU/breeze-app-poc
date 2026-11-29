@@ -18,7 +18,7 @@ manifest:
     path: externals/ramenx
   - name: zephyr
     url: https://github.com/zephyrproject-rtos/zephyr
-    revision: f3fc249035296b87c75fa808b3abf78829fe9378
+    revision: 41d10b59730406bbab4ca9f1fbbe9e96aafb4966
     path: externals/zephyr
     west-commands: scripts/west-commands.yml
   - name: etl
