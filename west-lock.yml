@@ -6,7 +6,7 @@ manifest:
   projects:
   - name: breeze
     url: https://github.com/vixhentx/breeze
-    revision: 2f5d0ffab26afdea3e63a5c786ce91fcb4ed9dc5
+    revision: 231d40bf31991d84c21863df18bda55b858f4bc4
     path: externals/breeze
   - name: algo
     url: https://github.com/RobotPilots-SZU/algo
