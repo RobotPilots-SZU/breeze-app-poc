@@ -1,7 +1,7 @@
 #include "breeze/models/control.hpp"
+#include "zephyr/syscalls/device.h"
 #include <app/sensors/rc.hpp>
-#include <drivers/remote/rc_common.h>
-#include <drivers/remote/remote.h>
+#include <drivers/remote.h>
 #include <ramenx/async.hpp>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
@@ -9,7 +9,6 @@
 #include <cassert>
 #include <cstdint>
 #include <cstring>
-#include <optional>
 
 namespace app::sensors
 {
@@ -19,8 +18,6 @@ namespace
 constexpr size_t FRAME_SIZE = 18;
 constexpr size_t RX_CHUNK_SIZE = 36;
 constexpr size_t RX_CHUNK_COUNT = 8;
-constexpr uint32_t FRAME_GAP_MS = 5;
-constexpr int16_t THUMBWHELL_THRESHOLD = 100;
 
 struct RxChunk
 {
@@ -31,19 +28,35 @@ struct RxChunk
 	uint8_t Data[RX_CHUNK_SIZE];
 };
 
-rc_sensor_t* GetSensor(const device* remote)
+/**
+ * @brief 计算云台模式
+ *
+ * @param cur
+ * @param prev
+ * @return 非none表示有效值
+ */
+breeze::models::GimbalControlMode CalcGimbalMode(const rc_sensor_info_t& cur, const rc_sensor_info_t& prev)
 {
-	assert(remote != nullptr && device_is_ready(remote));
-	auto* sensor = remote_get_sensor(remote);
-	assert(sensor != nullptr);
-	return sensor;
-}
+	using breeze::models::GimbalControlMode;
 
-const rc_parser_ops_t* GetParser(const device* remote)
-{
-	auto* parser = remote_get_parser_ops(remote);
-	assert(parser != nullptr && parser->parse != nullptr && parser->frame_size == FRAME_SIZE);
-	return parser;
+	// DT7 的 s2 是左侧拨杆；仅在左下、右上组合下响应波轮。
+	if (cur.s2 != RC_SW_DOWN || cur.s1 != RC_SW_UP)
+	{
+		return GimbalControlMode::None;
+	}
+
+	// 驱动在波轮回中位后翻转 step；使用其行程状态避免依赖单帧的值跳变。
+	constexpr size_t WHEEL_DOWN_STEP = 0; // 驱动配置为负向行程
+	constexpr size_t WHEEL_UP_STEP = 1;   // 驱动配置为正向行程
+	if (cur.thumbwheel.step[WHEEL_UP_STEP] != prev.thumbwheel.step[WHEEL_UP_STEP])
+	{
+		return GimbalControlMode::Gyro;
+	}
+	if (cur.thumbwheel.step[WHEEL_DOWN_STEP] != prev.thumbwheel.step[WHEEL_DOWN_STEP])
+	{
+		return GimbalControlMode::Mechanical;
+	}
+	return GimbalControlMode::None;
 }
 
 } // namespace
@@ -53,9 +66,8 @@ struct RC::Impl
 	using RxMessageQueue = ramen::MsgQueue<RxChunk, RX_CHUNK_COUNT, ramen::OverflowPolicy::DropOldest>;
 	static constexpr float MAX_STICK_ANGLE = 90.0F;
 
-	rc_sensor_t* Sensor;
-
-	const rc_parser_ops_t* Parser;
+	const device* Dev;
+	rc_sensor_t LastSensor;
 
 	RxMessageQueue RxQueue;
 
@@ -69,70 +81,17 @@ struct RC::Impl
 	uint8_t Frame[FRAME_SIZE]{};
 	size_t FrameIndex = 0;
 
-	static void OnRx(const device* remote, remote_rx_event_t event, const uint8_t* data, size_t len, void* userData)
-	{
-		ARG_UNUSED(remote);
-		auto& self = *static_cast<Impl*>(userData);
-
-		if (event == REMOTE_RX_RESET)
-		{
-			self.RxQueue.in(
-			    RxChunk{
-			        .Sequence = self.NextSequence++,
-			        .Reset = true,
-			    }
-			);
-			return;
-		}
-		if (len == 0)
-		{
-			return;
-		}
-		assert(event == REMOTE_RX_DATA && data != nullptr && len <= RX_CHUNK_SIZE);
-
-		const uint32_t now = k_uptime_get_32();
-		RxChunk chunk{
-		    .Sequence = self.NextSequence++,
-		    .Length = static_cast<uint8_t>(len),
-		    .GapBefore = (now - self.LastRxTime) >= FRAME_GAP_MS,
-		};
-		self.LastRxTime = now;
-		std::memcpy(chunk.Data, data, len);
-		self.RxQueue.in(chunk);
-	}
-
 	void HandleFrame()
 	{
-		if (Parser->frame_check != nullptr && Parser->frame_check(Frame, Parser->frame_size) != RC_FRAME_OK)
+		rc_sensor_t sensor;
+		remote_read(Dev, &sensor);
+
+		if (auto m = CalcGimbalMode(sensor.info, LastSensor.info); m != breeze::models::GimbalControlMode::None)
 		{
-			return;
+			LastGimbalMode = m;
 		}
 
-		Parser->parse(Frame, Sensor->info);
-		const int16_t previousWheel = Sensor->info->thumbwheel.value_last;
-		rc_sensor_check(Sensor);
-		rc_interrupt_update(Sensor);
-		Sensor->is_online = true;
-		LastGimbalMode = CalcGimbalMode(previousWheel);
-	}
-
-	breeze::models::GimbalControlMode CalcGimbalMode(int16_t previousWheel) const
-	{
-		const auto& info = *Sensor->info;
-		const int16_t wheel = info.thumbwheel.value;
-		if (info.s1 == RC_SW_DOWN && info.s2 == RC_SW_UP)
-		{
-			if (wheel <= -THUMBWHELL_THRESHOLD && previousWheel > -THUMBWHELL_THRESHOLD)
-			{
-				return breeze::models::GimbalControlMode::Mechanical;
-			}
-			// NOLINTNEXTLINE(readability-else-after-return)
-			else if (wheel >= THUMBWHELL_THRESHOLD && previousWheel < THUMBWHELL_THRESHOLD)
-			{
-				return breeze::models::GimbalControlMode::Gyro;
-			}
-		}
-		return LastGimbalMode;
+		LastSensor = sensor;
 	}
 
 	/**
@@ -142,7 +101,7 @@ struct RC::Impl
 	breeze::models::Posture Posture() const
 	{
 		constexpr float CHANNEL_SCALE = MAX_STICK_ANGLE / 660.0F;
-		const auto& info = *Sensor->info;
+		const auto& info = LastSensor.info;
 		return {
 		    .Pitch = {static_cast<float>(info.ch1) * CHANNEL_SCALE},
 		    .Roll = {0.0F},
@@ -152,45 +111,12 @@ struct RC::Impl
 
 	breeze::models::GimbalControlMode GimbalMode() const
 	{
-		return Sensor->is_online ? LastGimbalMode : breeze::models::GimbalControlMode::None;
+		return LastSensor.is_online ? LastGimbalMode : breeze::models::GimbalControlMode::None;
 	}
 
-	void DriverTick()
+	void Tick(RC& rc) const
 	{
-		std::optional<RxChunk> next;
-		RxQueue.out(next);
-		while (next.has_value())
-		{
-			const RxChunk& chunk = *next;
-			if (chunk.Sequence != ExpectedSequence || chunk.GapBefore || chunk.Reset)
-			{
-				FrameIndex = 0;
-			}
-			ExpectedSequence = chunk.Sequence + 1;
-			if (!chunk.Reset)
-			{
-				for (size_t i = 0; i < chunk.Length; ++i)
-				{
-					Frame[FrameIndex++] = chunk.Data[i];
-					if (FrameIndex == Parser->frame_size)
-					{
-						HandleFrame();
-						FrameIndex = 0;
-					}
-				}
-			}
-			RxQueue.out(next);
-		}
-
-		if (Sensor->is_online)
-		{
-			rc_keyboard_update(Sensor->info);
-		}
-	}
-	void Tick(RC& rc)
-	{
-		DriverTick();
-		if (Sensor->is_online)
+		if (LastSensor.is_online)
 		{
 			rc.OutPosture(Posture());
 		}
@@ -200,16 +126,14 @@ struct RC::Impl
 // NOLINTNEXTLINE(cppcoreguidelines-pro-type-member-init)
 RC::RC(const device* remote)
     : InTick([this]() { _impl.Tick(*this); }),
-      OutOnline([this](auto& out) { out = _impl.Sensor->is_online; }),
+      OutOnline([this](auto& out) { out = _impl.LastSensor.is_online; }),
       OutGimbalMode([this](auto& out) { out = _impl.GimbalMode(); }),
       _impl(*new (_storage) Impl{
-          .Sensor = GetSensor(remote),
-          .Parser = GetParser(remote),
+          .Dev = remote,
       })
 {
+	assert(device_is_ready(remote));
 	static_assert(sizeof(Impl) <= IMPL_SIZE);
-	const int result = remote_set_rx_cb(remote, Impl::OnRx, &_impl);
-	assert(result == 0);
 }
 
 } // namespace app::sensors
