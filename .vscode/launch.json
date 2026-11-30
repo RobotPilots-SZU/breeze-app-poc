@@ -1,29 +1,44 @@
+// LAUNCH.JSON
 {
 	"version": "0.2.0",
+	// 自动检测的input command, 需要安装 `Tasks Shell Input` 插件.
+	"inputs": [
+		{
+			"id": "buildTarget",
+			"type": "command",
+			"command": "shellCommand.execute",
+			"args": {
+				"command": "python3 -c \"import os, glob; elfs = glob.glob('build/**/zephyr.elf', recursive=True); print('\\n'.join(os.path.dirname(os.path.dirname(p)) for p in elfs))\"",
+				"cwd": "${workspaceFolder}",
+				"useFirstResult": false,
+				"rememberPrevious": true,
+				"taskId": "zephyrBuildTarget"
+			}
+		},
+		{
+			"id": "openocdCfg",
+			"type": "command",
+			"command": "shellCommand.execute",
+			"args": {
+				"command": "python3 -c \"import re, os; txt = open('${input:buildTarget}/zephyr/runners.yaml').read(); m = re.search(r'board_dir:\\s*(.+)', txt); print(os.path.join(m.group(1).strip(), 'support', 'openocd.cfg') if m else '')\"",
+				"cwd": "${workspaceFolder}",
+				"useFirstResult": true
+			}
+		}
+	],
 	"configurations": [
 		{
-			"name": "Zephyr Debug(via Zephyr DebugServer)",
-			"type": "cortex-debug",
+			"name": "Zephyr OpenOCD Debug (Auto Flash)",
+			"cwd": "${workspaceFolder}",
+			"executable": "${workspaceFolder}/${input:buildTarget}/zephyr/zephyr.elf",
 			"request": "launch",
-			"cwd": "${workspaceFolder}",
-			"executable": "${workspaceFolder}/build/zephyr/zephyr.elf",
-			"servertype": "external",
-			"gdbTarget": "localhost:3333",
+			"type": "cortex-debug",
+			"servertype": "openocd",
+			"configFiles": [
+				"${input:openocdCfg}"
+			],
+			"runToEntryPoint": "main",
 			"rtos": "Zephyr",
-			"runToEntryPoint": "main"
-		},
-		{
-			"name": "Zephyr OpenOCD Debug (JLink)",
-			"cwd": "${workspaceFolder}",
-			"executable": "${workspaceFolder}/build/zephyr/zephyr.elf",
-			"request": "attach",
-			"type": "cortex-debug",
-			"runToEntryPoint": "main",
-			"servertype": "openocd",
-			"configFiles": [
-				"interface/jlink.cfg",
-				"${workspaceFolder}/stm32f4x_swd.cfg"
-			],
 			"rttConfig": {
 				"enabled": true,
 				"address": "auto",
@@ -44,20 +59,19 @@
 			"liveWatch": {
 				"enabled": true,
 				"samplesPerSecond": 10
-			},
+			}
 		},
 		{
-			"name": "Zephyr OpenOCD Debug Up (JLink)",
+			"name": "Zephyr OpenOCD Debug (Attach)",
 			"cwd": "${workspaceFolder}",
-			"executable": "${workspaceFolder}/build/up/zephyr/zephyr.elf",
+			"executable": "${workspaceFolder}/${input:buildTarget}/zephyr/zephyr.elf",
 			"request": "attach",
 			"type": "cortex-debug",
-			"runToEntryPoint": "main",
 			"servertype": "openocd",
 			"configFiles": [
-				"interface/jlink.cfg",
-				"${workspaceFolder}/stm32f4x_swd.cfg"
+				"${input:openocdCfg}"
 			],
+			"rtos": "Zephyr",
 			"rttConfig": {
 				"enabled": true,
 				"address": "auto",
@@ -78,41 +92,7 @@
 			"liveWatch": {
 				"enabled": true,
 				"samplesPerSecond": 10
-			},
-		},
-		{
-			"name": "Zephyr OpenOCD Debug Down (JLink)",
-			"cwd": "${workspaceFolder}",
-			"executable": "${workspaceFolder}/build/down/zephyr/zephyr.elf",
-			"request": "attach",
-			"type": "cortex-debug",
-			"runToEntryPoint": "main",
-			"servertype": "openocd",
-			"configFiles": [
-				"interface/jlink.cfg",
-				"${workspaceFolder}/stm32f4x_swd.cfg"
-			],
-			"rttConfig": {
-				"enabled": true,
-				"address": "auto",
-				"polling_interval": 10,
-				"rtt_start_retry": 1000,
-				"details": {
-					"autoOpen": true,
-					"useMessageBox": false
-				},
-				"decoders": [
-					{
-						"label": "Zephyr RTT",
-						"port": 0,
-						"type": "console"
-					}
-				]
-			},
-			"liveWatch": {
-				"enabled": true,
-				"samplesPerSecond": 10
-			},
+			}
 		}
 	]
 }
