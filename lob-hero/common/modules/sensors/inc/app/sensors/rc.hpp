@@ -42,7 +42,7 @@ public:
 	ramen::Pusher<breeze::models::Posture> OutPosture;
 	/**
 	 * @brief 云台模式.
-	 * @note 关控设为none, 左下右上, 波轮向下为机械模式, 向上为陀螺仪模式
+	 * @note 关控设为none, 左下右上, 波轮向下并松手为机械模式, 向上为陀螺仪模式. 默认为机械模式.
 	 *
 	 */
 	ramen::Pullable<breeze::models::GimbalControlMode> OutGimbalMode;

@@ -39,20 +39,21 @@ breeze::models::GimbalControlMode CalcGimbalMode(const rc_sensor_info_t& cur, co
 {
 	using breeze::models::GimbalControlMode;
 
-	// DT7 的 s2 是左侧拨杆；仅在左下、右上组合下响应波轮。
-	if (cur.s2 != RC_SW_DOWN || cur.s1 != RC_SW_UP)
+	// 只响应左下右上
+	if (cur.s1 != RC_SW_DOWN || cur.s2 != RC_SW_UP)
 	{
 		return GimbalControlMode::None;
 	}
 
-	// 驱动在波轮回中位后翻转 step；使用其行程状态避免依赖单帧的值跳变。
-	constexpr size_t WHEEL_DOWN_STEP = 0; // 驱动配置为负向行程
-	constexpr size_t WHEEL_UP_STEP = 1;   // 驱动配置为正向行程
-	if (cur.thumbwheel.step[WHEEL_UP_STEP] != prev.thumbwheel.step[WHEEL_UP_STEP])
+	// 驱动在波轮回中位后翻转 step. 使用其行程状态避免依赖单帧的值跳变
+	// 因为是松手判定, 所以要检测的是回弹方向, 取值是反的.
+	constexpr size_t WHEEL_DOWN_RELEASE_STEP = 1; // 驱动配置为负向行程
+	constexpr size_t WHEEL_UP_RELEASE_STEP = 0;   // 驱动配置为正向行程
+	if (cur.thumbwheel.step[WHEEL_UP_RELEASE_STEP] != prev.thumbwheel.step[WHEEL_UP_RELEASE_STEP])
 	{
 		return GimbalControlMode::Gyro;
 	}
-	if (cur.thumbwheel.step[WHEEL_DOWN_STEP] != prev.thumbwheel.step[WHEEL_DOWN_STEP])
+	if (cur.thumbwheel.step[WHEEL_DOWN_RELEASE_STEP] != prev.thumbwheel.step[WHEEL_DOWN_RELEASE_STEP])
 	{
 		return GimbalControlMode::Mechanical;
 	}
@@ -76,7 +77,11 @@ struct RC::Impl
 
 	uint32_t LastRxTime = k_uptime_get_32();
 
-	breeze::models::GimbalControlMode LastGimbalMode = breeze::models::GimbalControlMode::None;
+	/**
+	 * @brief 锁存的云台模式, 在遥控在线时有效
+	 *
+	 */
+	breeze::models::GimbalControlMode LastGimbalMode = breeze::models::GimbalControlMode::Mechanical;
 
 	uint8_t Frame[FRAME_SIZE]{};
 	size_t FrameIndex = 0;
@@ -114,8 +119,9 @@ struct RC::Impl
 		return LastSensor.is_online ? LastGimbalMode : breeze::models::GimbalControlMode::None;
 	}
 
-	void Tick(RC& rc) const
+	void Tick(RC& rc)
 	{
+		HandleFrame();
 		if (LastSensor.is_online)
 		{
 			rc.OutPosture(Posture());
