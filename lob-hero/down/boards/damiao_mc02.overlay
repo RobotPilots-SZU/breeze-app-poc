@@ -1,43 +1,39 @@
-/* DT7 receiver on the rm_typec USART3 RX pin (PC11). */
-
-&usart3 {
-	parity = "even";
-};
-
 / {
     can_rx_mgr1: can_rx_mgr1 {
         compatible = "rp,can-rx-manager";
         status = "okay";
-        can-bus = <&can1>;
+        can-bus = <&fdcan1>;
         label = "can_rx_mgr1";
     };
 
     can_tx_mgr1: can_tx_mgr1 {
         compatible = "rp,can-tx-manager";
         status = "okay";
-        can-bus = <&can1>;
+        can-bus = <&fdcan1>;
         label = "can_tx_mgr1";
     };
 
 	remote_dt7: dt7 {
 		compatible = "rp,dt7-remote";
 		status = "okay";
-		uart = <&usart3>;
+		uart = <&uart5>;
 	};
 
 	gimbal_yaw: gimbal_yaw {
 		compatible = "rp,lk-can-motor";
 		status = "okay";
-		can-bus = <&can1>;
+		can-bus = <&fdcan1>;
 		rx-manager = <&can_rx_mgr1>;
 		tx-manager = <&can_tx_mgr1>;
 		tx-id = <0x142>;
 		rx-id = <0x142>;
-		motor-type = "MS";
+		motor-type = "ms";
 		label = "gimbal_yaw";
-		Tx-feq = <1000>;
-		motor-encoder = <32767>;
-		motor-transmission-ratio = <1>; // TODO: 找具体减速比
-		control-mode = "single_control";
+		encoder-cpr = <32767>;
+		gear-ratio-numerator = <1>;
+		gear-ratio-denominator = <1>;
+		torque-per-current-unit = <714286>; // 由应用层 1.4 电流码/N·m 换算；应按实机标定。
+		tx-freq = <1000>;
+		control-mode = "single";
 	};
 };

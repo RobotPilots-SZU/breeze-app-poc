@@ -30,20 +30,38 @@ constexpr float FromFixed(T value, float scale)
 
 constexpr breeze::models::MotorControl FromProto(const MotorControl& in)
 {
-	return {.Torque = {FromFixed(in.Torque, MotorControl::SCALE)}};
+	switch (in.Type) {
+	case MotorControl::Tag::Torque:
+		return breeze::models::NewtonMeter<float>{FromFixed(in.Value, MotorControl::SCALE)};
+	case MotorControl::Tag::Angle:
+		return breeze::models::MultiTurnDegree<float>{FromFixed(in.Value, MotorControl::SCALE)};
+	case MotorControl::Tag::Speed:
+		return breeze::models::Rpm<float>{FromFixed(in.Value, MotorControl::SCALE)};
+	}
+	return breeze::models::NewtonMeter<float>{0.0F};
 }
 
 constexpr MotorControl ToProto(const breeze::models::MotorControl& in, models::MotorId id)
 {
-	return {.Id = id, .Torque = ToFixed<std::int16_t>(in.Torque.Value, MotorControl::SCALE)};
+	if (const auto* torque = in.Torque()) {
+		return {.Id = id, .Type = MotorControl::Tag::Torque,
+		        .Value = ToFixed<std::int16_t>(torque->Value, MotorControl::SCALE)};
+	}
+	if (const auto* angle = in.Angle()) {
+		return {.Id = id, .Type = MotorControl::Tag::Angle,
+		        .Value = ToFixed<std::int16_t>(angle->Value, MotorControl::SCALE)};
+	}
+	const auto* speed = in.Speed();
+	return {.Id = id, .Type = MotorControl::Tag::Speed,
+	        .Value = ToFixed<std::int16_t>(speed->Value, MotorControl::SCALE)};
 }
 
 constexpr breeze::models::MotorReport FromProto(const MotorReport& in)
 {
 	return {
-	    .Encoder = {.Encode = in.Encode},
 	    .Angle = {FromFixed(in.Angle, MotorReport::SCALE)},
 	    .Speed = {FromFixed(in.Speed, MotorReport::SCALE)},
+	    .Torque = {FromFixed(in.Torque, MotorReport::SCALE)},
 	    .Temperature = {static_cast<int16_t>(in.Temp)},
 	};
 }
@@ -52,9 +70,9 @@ constexpr MotorReport ToProto(const breeze::models::MotorReport& in, models::Mot
 {
 	return {
 	    .Id = id,
-	    .Encode = in.Encoder.Encode,
 	    .Angle = ToFixed<std::uint16_t>(in.Angle.Value, MotorReport::SCALE),
 	    .Speed = ToFixed<std::uint16_t>(in.Speed.Value, MotorReport::SCALE),
+	    .Torque = ToFixed<std::int16_t>(in.Torque.Value, MotorReport::SCALE),
 	    .Temp = static_cast<std::uint16_t>(in.Temperature.Value),
 	};
 }

@@ -12,9 +12,9 @@
 #include <app/b2b/module.hpp>
 #include <app/models/device.hpp>
 #include <app/models/priority.hpp>
-#include <app/motors/module.hpp>
 #include <app/sensors/rc.hpp>
 #include <breeze/gimbal/yaw1_pitch1_pid.hpp>
+#include <breeze/motors/module.hpp>
 #include <ramenx/time.hpp>
 #include <zephyr/device.h>
 #include <zephyr/devicetree.h>
@@ -26,15 +26,10 @@ namespace app
 ramen::FrameProvider<512> controlFrame{
     {.period = K_MSEC(1), .priority = models::priority::CONTROL_TICK, .name = "control_tick"}
 };
-b2b::DownModule b2bCom{DEVICE_DT_GET(DT_NODELABEL(can1))};
+b2b::DownModule b2bCom{DEVICE_DT_GET(DT_NODELABEL(fdcan1))};
 sensors::RC rc{DEVICE_DT_GET(DT_NODELABEL(remote_dt7))};
 breeze::gimbal::Yaw1Pitch1PidModule gimbal{{}};
-motors::LkModule gimbalYawMotor{
-    DEVICE_DT_GET(DT_NODELABEL(gimbal_yaw)),
-    {.EncoderCounts = DT_PROP(DT_NODELABEL(gimbal_yaw), motor_encoder),
-	 .TransmissionRatio = DT_PROP(DT_NODELABEL(gimbal_yaw), motor_transmission_ratio),
-	 .IqCommandPerNewtonMeter = 1.4f}
-};
+breeze::motors::Module gimbalYawMotor{DEVICE_DT_GET(DT_NODELABEL(gimbal_yaw)), {}};
 
 static void Start()
 {

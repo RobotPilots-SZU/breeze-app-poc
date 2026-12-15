@@ -39,8 +39,15 @@ struct MotorControl
 {
 	static constexpr std::uint8_t ID = 0x10;
 	static constexpr float SCALE = 32768.0F;
+	enum class Tag : std::uint8_t
+	{
+		Torque,
+		Angle,
+		Speed,
+	};
 	models::MotorId Id;
-	std::int16_t Torque; ///< 扭矩乘以SCALE
+	Tag Type;
+	std::int16_t Value; ///< 对应控制量乘以SCALE
 };
 
 struct MotorReport
@@ -48,9 +55,9 @@ struct MotorReport
 	static constexpr std::uint8_t ID = 0x11;
 	static constexpr float SCALE = 32768.0F;
 	models::MotorId Id;
-	std::uint16_t Encode; ///< 编码值
 	std::uint16_t Angle;  ///< 角度(Degree)值乘以SCALE
 	std::uint16_t Speed;  ///< 转速(Rpm)值乘以SCALE
+	std::int16_t Torque;  ///< 扭矩(Nm)值乘以SCALE
 	std::uint16_t Temp;   ///< 温度(摄氏度)
 };
 

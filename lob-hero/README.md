@@ -6,7 +6,7 @@
 
 - common: 上下板通用代码. 比如说板间通信协议.
 - up: 上板. 使用 `RM-TypeC`
-- down: 下板. 使用 `RM-TypeC`
+- down: 下板. 使用 `DM-MC02`
 - test: 测试.
 
 ## 上下板职责
