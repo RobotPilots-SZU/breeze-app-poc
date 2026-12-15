@@ -24,3 +24,10 @@ Down 安装在底盘, 负责:
 - 控制拨盘
 - 读取遥控器数据并控制总体运动状态
 
+## 实用命令
+
+编译并合并compile_commands:
+
+```sh
+west build lob-hero/down -d build/down; west build lob-hero/up -d build/up; jq -s 'add | unique_by(.file)' build/*/compile_commands.json > build/compile_commands.json
+```

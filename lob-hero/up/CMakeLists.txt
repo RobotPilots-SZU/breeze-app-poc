@@ -33,4 +33,5 @@ target_link_libraries(app
         lob_hero::b2b
         lob_hero::sensors
 		breeze::module::b2b
+		breeze::module::motors
 )

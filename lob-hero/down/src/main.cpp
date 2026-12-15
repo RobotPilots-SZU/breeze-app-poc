@@ -13,6 +13,7 @@
 #include <app/models/device.hpp>
 #include <app/models/priority.hpp>
 #include <app/sensors/rc.hpp>
+#include <breeze/gimbal/debug.hpp>
 #include <breeze/gimbal/yaw1_pitch1_pid.hpp>
 #include <breeze/motors/module.hpp>
 #include <ramenx/time.hpp>
@@ -31,11 +32,21 @@ sensors::RC rc{DEVICE_DT_GET(DT_NODELABEL(remote_dt7))};
 breeze::gimbal::Yaw1Pitch1PidModule gimbal{{}};
 breeze::motors::Module gimbalYawMotor{DEVICE_DT_GET(DT_NODELABEL(gimbal_yaw)), {}};
 
+#if CONFIG_BREEZE_MODULE_GIMBAL_DEBUG == 1
+breeze::gimbal::Debug gimbalDebug{};
+#endif
+
 static void Start()
 {
+
+#if CONFIG_BREEZE_MODULE_GIMBAL_DEBUG == 1
+	gimbal.AttachDebug(gimbalDebug);
+#endif
+
 	controlFrame.start();
 	gimbal.Start();
 	//
+
 }
 
 static void Connect()
@@ -51,7 +62,6 @@ static void Connect()
 	gimbal.OutYawMotor >> gimbalYawMotor.InControl;
 
 	rc.OutPosture >> gimbal.InMachTarget;
-	//
 }
 
 } // namespace app
