@@ -27,10 +27,10 @@
 		tx-manager = <&can_tx_mgr1>;
 		tx-id = <0x142>;
 		rx-id = <0x142>;
-		motor-type = "ms";
+		motor-type = "mf";
 		label = "gimbal_yaw";
 		encoder-cpr = <32767>;
-		gear-ratio-numerator = <1>;
+		gear-ratio-numerator = <8>;
 		gear-ratio-denominator = <1>;
 		torque-per-current-unit = <714286>; // 由应用层 1.4 电流码/N·m 换算；应按实机标定。
 		tx-freq = <1000>;
